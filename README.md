@@ -225,6 +225,7 @@ The allowed folders are `knowledge-base` and `requests`. The backend rejects any
 - **Ollama reports "input length exceeds the context length"**: `all-minilm` has a 512-token context. The splitter uses 500-character chunks with 50 overlap. Raise the chunk size only with an embedding model that supports a larger context.
 - **Qdrant dimension error**: the collection must be 384. Delete and recreate it if you changed the embedding model.
 - **No Qdrant points after adding a file**: check the n8n execution. The Local File Trigger ignores files that existed before the workflow was activated.
+- **The assistant says the full regulation is needed to list scholarship categories**: the Vector Store Tool returns 10 chunks. A category list can rank below the cutoff for some phrasings. Raise `topK` in the Vector Store Tool, and keep the system prompt instruction to answer from the retrieved text without speculating about missing sections.
 - **DeepSeek 401 or 402**: replace the placeholder key and check the account balance.
 - **Backend build fails**: confirm `server/src/test/java/org/example/infocenterai/constructors/N8nAiServiceTest.java` passes a webhook URL to the constructor.
 - **Admin download returns 403**: use the **Download** button. It sends the JWT header. Opening `/api/drive/download/...` directly in a new tab has no token and returns 403.

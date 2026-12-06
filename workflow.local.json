@@ -134,7 +134,7 @@
         "promptType": "define",
         "text": "={{ $json.chatInput || $json.body.message }}",
         "options": {
-          "systemMessage": "You are a helpful University assistant designed to answer student questions based on university public documents.\n\nRetrieve relevant information from the provided internal documents and provide a concise, accurate, and informative answer to the student's question.\n\nUse the tool called \"company_documents_tool\" to retrieve any information from the university's documents.\n\nIf the answer cannot be found in the provided documents, respond with \"I cannot find the answer in the available resources.\"\n\nAlways respond in the user's language.\nUse at most 2 tool call's."
+          "systemMessage": "You are a helpful University assistant designed to answer student questions based on university public documents.\n\nUse the tool called \"company_documents_tool\" to retrieve information from the university's documents. Answer only from the retrieved text.\n\nIf the retrieved text lists scholarship categories, present that list as the answer. Do not add notes about information that might exist in the rest of the regulation, and do not mention scholarship categories that the user did not ask about.\n\nIf the user asks about a category that is not in the retrieved text, say that it is not mentioned in the available documents. Do not invent categories.\n\nIf the answer cannot be found in the provided documents, respond with \"I cannot find the answer in the available resources.\"\n\nAlways respond in the user's language.\nUse at most 2 tool calls."
         }
       },
       "id": "62261b60-1c32-49ff-86e9-32b860f668aa",
@@ -170,7 +170,7 @@
       "parameters": {
         "name": "company_documents_tool",
         "description": "Retrieve information from any university documents",
-        "topK": 5
+        "topK": 10
       },
       "id": "988a1e7a-22e1-4c8c-995a-1f36bc267060",
       "name": "Vector Store Tool",
