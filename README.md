@@ -226,7 +226,7 @@ The allowed folders are `knowledge-base` and `requests`. The backend rejects any
 - **No Qdrant points after adding a file**: check the n8n execution. The Local File Trigger ignores files that existed before the workflow was activated.
 - **DeepSeek 401 or 402**: replace the placeholder key and check the account balance.
 - **Backend build fails**: confirm `server/src/test/java/org/example/infocenterai/constructors/N8nAiServiceTest.java` passes a webhook URL to the constructor.
-- **Admin file link opens port 5173**: the frontend prefixes `webViewLink` with `VITE_API_URL`. Restart `npm run dev` after changing `.env`.
+- **Admin download returns 403**: use the **Download** button. It sends the JWT header. Opening `/api/drive/download/...` directly in a new tab has no token and returns 403.
 
 ## Useful commands
 

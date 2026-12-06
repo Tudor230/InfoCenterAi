@@ -85,6 +85,30 @@ const AdminDashboard = () => {
         }
     };
 
+    const handleDownload = async (fileId, fileName) => {
+        try {
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/drive/download/${fileId}`, {
+                headers: getAuthHeaders()
+            });
+            if (!response.ok) {
+                alert('Failed to download file');
+                return;
+            }
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName || 'document';
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } catch (error) {
+            console.error('Error downloading file:', error);
+            alert('An error occurred while downloading the file');
+        }
+    };
+
     const handleLogout = () => {
         localStorage.clear();
         navigate('/login');
@@ -340,14 +364,13 @@ const AdminDashboard = () => {
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <a
-                                                    href={`${import.meta.env.VITE_API_URL}${file.webViewLink}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDownload(file.id, file.name)}
                                                     className="px-2 py-1 ml-3 text-xs text-blue-700 border border-blue-100 rounded bg-blue-50 shrink-0 hover:bg-blue-100"
                                                 >
-                                                    View
-                                                </a>
+                                                    Download
+                                                </button>
                                             </div>
                                         ))
                                     )}
