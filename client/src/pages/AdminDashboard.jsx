@@ -341,7 +341,7 @@ const AdminDashboard = () => {
                                                     </div>
                                                 </div>
                                                 <a
-                                                    href={file.webViewLink}
+                                                    href={`${import.meta.env.VITE_API_URL}${file.webViewLink}`}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="px-2 py-1 ml-3 text-xs text-blue-700 border border-blue-100 rounded bg-blue-50 shrink-0 hover:bg-blue-100"
