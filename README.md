@@ -222,6 +222,7 @@ The allowed folders are `knowledge-base` and `requests`. The backend rejects any
 - **n8n webhook returns 404**: confirm **InfoCenterAI Local (wired)** is active and use `/webhook/message`, not `/webhook-test/message`.
 - **n8n credential error**: confirm the three credentials are attached to the nodes. The names are **Ollama local**, **Qdrant local**, and **DeepSeek local**.
 - **Ollama model missing**: rerun the `ollama pull all-minilm` command.
+- **Ollama reports "input length exceeds the context length"**: `all-minilm` has a 512-token context. The splitter uses 500-character chunks with 50 overlap. Raise the chunk size only with an embedding model that supports a larger context.
 - **Qdrant dimension error**: the collection must be 384. Delete and recreate it if you changed the embedding model.
 - **No Qdrant points after adding a file**: check the n8n execution. The Local File Trigger ignores files that existed before the workflow was activated.
 - **DeepSeek 401 or 402**: replace the placeholder key and check the account balance.

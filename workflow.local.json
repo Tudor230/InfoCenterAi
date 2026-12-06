@@ -55,8 +55,9 @@
     },
     {
       "parameters": {
-        "chunkOverlap": 100,
-        "options": {}
+        "chunkOverlap": 50,
+        "options": {},
+        "chunkSize": 500
       },
       "id": "546e46c4-8426-4c18-b12b-ee6e2062906e",
       "name": "Recursive Character Text Splitter",
