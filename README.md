@@ -227,6 +227,7 @@ The allowed folders are `knowledge-base` and `requests`. The backend rejects any
 - **DeepSeek 401 or 402**: replace the placeholder key and check the account balance.
 - **Backend build fails**: confirm `server/src/test/java/org/example/infocenterai/constructors/N8nAiServiceTest.java` passes a webhook URL to the constructor.
 - **Admin download returns 403**: use the **Download** button. It sends the JWT header. Opening `/api/drive/download/...` directly in a new tab has no token and returns 403.
+- **Upload returns 403**: a file over 25 MB hits the multipart limit. Raise `spring.servlet.multipart.max-file-size` and `max-request-size` in `server/src/main/resources/application.properties`, then rebuild the server.
 
 ## Useful commands
 
