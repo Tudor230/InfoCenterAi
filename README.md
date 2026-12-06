@@ -66,10 +66,10 @@ docker compose --env-file .env.local -f docker-compose.local.yml logs -f server
 
 ```bash
 docker compose --env-file .env.local -f docker-compose.local.yml \
-  exec -T ollama ollama pull all-minilm
+  exec -T ollama ollama pull bge-m3
 ```
 
-The model is about 45 MB. The download can be slow on some networks.
+The model is about 1.2 GB. The first pull can take several minutes.
 
 Verify the model.
 
@@ -79,18 +79,18 @@ curl -sS http://localhost:11434/api/tags
 
 ## 4. Create the Qdrant collection
 
-The collection must be 384 dimensions for `all-minilm`.
+The collection must be 1024 dimensions for `bge-m3`.
 
 ```bash
-curl -X PUT http://localhost:6333/collections/infocenter \
+curl -X PUT http://localhost:6333/collections/infocenter_bge \
   -H 'Content-Type: application/json' \
-  -d '{"vectors":{"size":384,"distance":"Cosine"}}'
+  -d '{"vectors":{"size":1024,"distance":"Cosine"}}'
 ```
 
 Check it.
 
 ```bash
-curl -sS http://localhost:6333/collections/infocenter
+curl -sS http://localhost:6333/collections/infocenter_bge
 ```
 
 ## 5. Configure n8n
@@ -114,7 +114,7 @@ The workflow reads files from `/data/storage/knowledge-base`. That path is the `
 
 ### Restore n8n after deleting its volume
 
-The current stack already has the workflow and credentials. If you delete the `n8n_data` volume, import them again. Import the credentials first, then the workflow. The workflow references the credential IDs in `credentials.local.json`.
+If you delete the `n8n_data` volume, import the credentials and workflow again. Import the credentials first, then the workflow. The workflow references the credential IDs in `credentials.local.json`.
 
 ```bash
 docker cp credentials.local.json infocenterai-n8n-1:/tmp/credentials.local.json
@@ -138,8 +138,8 @@ The workflow uses:
 - Local File Trigger for new files.
 - Read/Write Files from Disk.
 - Default Data Loader and Recursive Character Text Splitter.
-- Ollama Embeddings with `all-minilm`.
-- Qdrant Vector Store, collection `infocenter`.
+- Ollama Embeddings with `bge-m3`.
+- Qdrant Vector Store, collection `infocenter_bge`.
 - AI Agent with the `company_documents_tool`.
 - DeepSeek Chat Model.
 - Webhook at `/webhook/message`.
@@ -171,7 +171,7 @@ Log out and log back in. The role is read at login.
 
 1. Copy a text file or PDF into `storage/knowledge-base`.
 2. Open **Executions** in n8n and confirm the ingestion run succeeds.
-3. Check the Qdrant collection for new points.
+3. Check the `infocenter_bge` collection for new points.
 4. Ask a student question in the app.
 5. Log in as admin and upload a PDF from the dashboard. It is written to `storage/knowledge-base` and ingested.
 6. Create a request as a student.
@@ -217,19 +217,17 @@ File IDs are URL-safe encodings of the relative path. The frontend uses them unc
 
 The allowed folders are `knowledge-base` and `requests`. The backend rejects any other folder and any path outside the storage root.
 
+Uploads are limited to 25 MB. To change the limit, update `spring.servlet.multipart.max-file-size` and `max-request-size` in `server/src/main/resources/application.properties`, then rebuild the server.
+
 ## Troubleshooting
 
 - **n8n webhook returns 404**: confirm **InfoCenterAI Local (wired)** is active and use `/webhook/message`, not `/webhook-test/message`.
 - **n8n credential error**: confirm the three credentials are attached to the nodes. The names are **Ollama local**, **Qdrant local**, and **DeepSeek local**.
-- **Ollama model missing**: rerun the `ollama pull all-minilm` command.
-- **Ollama reports "input length exceeds the context length"**: `all-minilm` has a 512-token context. The splitter uses 500-character chunks with 50 overlap. Raise the chunk size only with an embedding model that supports a larger context.
-- **Qdrant dimension error**: the collection must be 384. Delete and recreate it if you changed the embedding model.
+- **Ollama model missing**: run `ollama pull bge-m3`.
+- **Ollama reports "input length exceeds the context length"**: `bge-m3` supports 8192 tokens. The splitter uses 2000-character chunks with 200 overlap. Lower the chunk size if you switch to a model with a smaller context.
+- **Qdrant dimension error**: `infocenter_bge` must be 1024 dimensions. Recreate it if you change the embedding model.
 - **No Qdrant points after adding a file**: check the n8n execution. The Local File Trigger ignores files that existed before the workflow was activated.
-- **The assistant says the full regulation is needed to list scholarship categories**: the Vector Store Tool returns 10 chunks. A category list can rank below the cutoff for some phrasings. Raise `topK` in the Vector Store Tool, and keep the system prompt instruction to answer from the retrieved text without speculating about missing sections.
 - **DeepSeek 401 or 402**: replace the placeholder key and check the account balance.
-- **Backend build fails**: confirm `server/src/test/java/org/example/infocenterai/constructors/N8nAiServiceTest.java` passes a webhook URL to the constructor.
-- **Admin download returns 403**: use the **Download** button. It sends the JWT header. Opening `/api/drive/download/...` directly in a new tab has no token and returns 403.
-- **Upload returns 403**: a file over 25 MB hits the multipart limit. Raise `spring.servlet.multipart.max-file-size` and `max-request-size` in `server/src/main/resources/application.properties`, then rebuild the server.
 
 ## Useful commands
 

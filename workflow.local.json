@@ -55,9 +55,9 @@
     },
     {
       "parameters": {
-        "chunkOverlap": 50,
+        "chunkOverlap": 200,
         "options": {},
-        "chunkSize": 500
+        "chunkSize": 2000
       },
       "id": "546e46c4-8426-4c18-b12b-ee6e2062906e",
       "name": "Recursive Character Text Splitter",
@@ -70,7 +70,7 @@
     },
     {
       "parameters": {
-        "model": "all-minilm"
+        "model": "bge-m3"
       },
       "id": "20637144-3fd2-4775-9f51-6e5df0ff5a6c",
       "name": "Ollama Embeddings",
@@ -93,7 +93,7 @@
         "qdrantCollection": {
           "__rl": true,
           "mode": "id",
-          "value": "infocenter"
+          "value": "infocenter_bge"
         },
         "options": {}
       },
@@ -170,7 +170,7 @@
       "parameters": {
         "name": "company_documents_tool",
         "description": "Retrieve information from any university documents",
-        "topK": 10
+        "topK": 15
       },
       "id": "988a1e7a-22e1-4c8c-995a-1f36bc267060",
       "name": "Vector Store Tool",
@@ -187,7 +187,7 @@
         "qdrantCollection": {
           "__rl": true,
           "mode": "id",
-          "value": "infocenter"
+          "value": "infocenter_bge"
         },
         "options": {}
       },
@@ -208,7 +208,7 @@
     },
     {
       "parameters": {
-        "model": "all-minilm"
+        "model": "bge-m3"
       },
       "id": "a1a1d71f-fd59-4fc4-b56c-eaab60ebde75",
       "name": "Ollama Embeddings (Retrieval)",
