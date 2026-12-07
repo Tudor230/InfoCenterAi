@@ -8,8 +8,7 @@ class N8nAiServiceTest {
 
     @Test
     void testConstructor() {
-        N8nAiService service = new N8nAiService();
+        N8nAiService service = new N8nAiService("http://localhost:5678/webhook/message");
         assertNotNull(service);
     }
 }
-

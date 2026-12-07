@@ -1,176 +1,241 @@
 # InfoCenterAI
 
-InfoCenterAI is a full-stack university assistant platform:
-- **Frontend**: React + Vite (student/admin UI)
-- **Backend**: Spring Boot + PostgreSQL (auth, chat, requests, Drive integration)
-- **AI retrieval pipeline**: n8n workflow + Pinecone + LLM providers
+InfoCenterAI is a university assistant. This setup runs the app locally. Documents live in a local folder, embeddings run in Ollama, and vectors live in Qdrant. DeepSeek is the only external API.
 
-This guide covers first-time setup and local run.
+## Architecture
 
----
-
-## 1) Prerequisites
-
-Install these tools first:
-- Node.js 20+
-- npm 10+
-- Java 25
-- Maven 4 (or use the included `mvnw` wrapper)
-- PostgreSQL 14+
-- n8n instance (local or hosted)
-- A Google Cloud project with Google Drive API enabled
-
----
-
-## 2) Repository structure
-
-- `client/` → React frontend
-- `server/` → Spring Boot backend
-- `workflow.json` → n8n workflow used for Drive ingestion + AI retrieval
-- `db.sql` → database schema reference
-
----
-
-## 3) Database setup
-
-1. Create a PostgreSQL database named `infocenterai` (or use your own name).
-2. Configure backend DB env vars (see section 5).
-3. The backend uses `spring.jpa.hibernate.ddl-auto=update`, so schema can be auto-managed at startup.
-   - You can still use `db.sql` as reference when needed.
-
----
-
-## 4) Google Cloud setup (important)
-
-You must create OAuth credentials in GCP for Google Drive access.
-
-### 4.1 Create `credentials.json`
-
-1. In Google Cloud Console:
-   - Enable **Google Drive API**.
-   - Create **OAuth 2.0 Client ID** credentials.
-2. Download the OAuth client file and save it as:
-   - `server/src/main/resources/credentials.json`
-
-> This is the `credentials.json` file referenced by the project setup. Keep it private.
-
-### 4.2 Generate runtime values used by backend
-
-The backend expects:
-- `GOOGLE_CREDENTIALS_BASE64` = Base64 content of your GCP `credentials.json`
-- `GOOGLE_REFRESH_TOKEN` = refresh token for the same OAuth client
-
-These are read by `GoogleDriveService` to authenticate Drive API calls.
-
----
-
-## 5) Backend configuration (`server`)
-
-Set these environment variables before running backend:
-
-- `SPRING_DATASOURCE_URL` (default: `jdbc:postgresql://localhost:5432/infocenterai`)
-- `SPRING_DATASOURCE_USERNAME` (default: `postgres`)
-- `SPRING_DATASOURCE_PASSWORD` (default: `1235`)
-- `JWT_SECRET_KEY` (optional override)
-- `GOOGLE_CREDENTIALS_BASE64` (**required**)
-- `GOOGLE_REFRESH_TOKEN` (**required**)
-- `N8N_AI_WEBHOOK_URL` (optional override, default: `https://n8n-service-scmr.onrender.com/webhook/message`)
-
-### Run backend
-
-From `server/`:
-
-```bash
-./mvnw spring-boot:run
+```text
+React -> Spring API -> n8n webhook -> DeepSeek
+                           |
+                           +-> Qdrant
+Local folder -> n8n -> Qdrant
+Spring API -> local storage folders
 ```
 
-Windows:
+| Piece | Runs on |
+|---|---|
+| React frontend | host, Vite |
+| Spring Boot backend | Docker |
+| Postgres | Docker |
+| n8n | Docker |
+| Qdrant | Docker |
+| Ollama embeddings | Docker |
+| DeepSeek chat | cloud |
+
+## Prerequisites
+
+- Docker with Compose
+- Node 20 or newer
+- A DeepSeek API key
+
+## 1. Prepare local configuration
+
+Run these commands from the repository root.
 
 ```bash
-mvnw.cmd spring-boot:run
-```
+mkdir -p storage/knowledge-base storage/requests
+chmod -R 777 storage
 
-Backend runs on `http://localhost:8080`.
-Swagger UI: `http://localhost:8080/swagger-ui.html`
+cat > .env.local <<EOF
+N8N_ENCRYPTION_KEY=$(openssl rand -hex 32)
+EOF
 
----
-
-## 6) Frontend configuration (`client`)
-
-Create `client/.env` with:
-
-```env
+cat > client/.env <<EOF
 VITE_API_URL=http://localhost:8080
-VITE_DRIVE_KNOWLEDGE_BASE_FOLDER_ID=YOUR_KNOWLEDGE_BASE_FOLDER_ID
-VITE_DRIVE_REQUESTS_FOLDER_ID=YOUR_REQUESTS_FOLDER_ID
+VITE_DRIVE_KNOWLEDGE_BASE_FOLDER_ID=knowledge-base
+VITE_DRIVE_REQUESTS_FOLDER_ID=requests
+EOF
 ```
 
-All client environment variables used by the app are:
+The `.env.local`, `storage/`, and `client/.env` files are gitignored.
 
-- `VITE_API_URL` (**required**)  
-   Base URL of the backend API (example: `http://localhost:8080`).
-- `VITE_DRIVE_KNOWLEDGE_BASE_FOLDER_ID` (**required**)  
-   Google Drive folder ID used for the knowledge-base files (admin dashboard upload/list).
-- `VITE_DRIVE_REQUESTS_FOLDER_ID` (**required**)  
-   Google Drive folder ID used for generated/processed request files.
-
-### Run frontend
-
-From `client/`:
+## 2. Start the stack
 
 ```bash
-npm install
+docker compose --env-file .env.local -f docker-compose.local.yml up -d --build
+docker compose --env-file .env.local -f docker-compose.local.yml ps
+```
+
+The first backend build downloads Maven dependencies. Wait for the server to report `Started ServerApplication`.
+
+```bash
+docker compose --env-file .env.local -f docker-compose.local.yml logs -f server
+```
+
+## 3. Pull the embedding model
+
+```bash
+docker compose --env-file .env.local -f docker-compose.local.yml \
+  exec -T ollama ollama pull bge-m3
+```
+
+The model is about 1.2 GB. The first pull can take several minutes.
+
+Verify the model.
+
+```bash
+curl -sS http://localhost:11434/api/tags
+```
+
+## 4. Create the Qdrant collection
+
+The collection must be 1024 dimensions for `bge-m3`.
+
+```bash
+curl -X PUT http://localhost:6333/collections/infocenter_bge \
+  -H 'Content-Type: application/json' \
+  -d '{"vectors":{"size":1024,"distance":"Cosine"}}'
+```
+
+Check it.
+
+```bash
+curl -sS http://localhost:6333/collections/infocenter_bge
+```
+
+## 5. Configure n8n
+
+1. Open `http://localhost:5678`.
+2. If the n8n volume is new, create the owner account on first open.
+3. Open **Workflows**. The active workflow is **InfoCenterAI Local (wired)**.
+4. Open **Credentials** and edit **DeepSeek local**.
+5. Replace `REPLACE_WITH_DEEPSEEK_KEY` with your DeepSeek API key.
+6. Save the credential.
+
+The workflow already has these credentials attached.
+
+| Credential | Value |
+|---|---|
+| Ollama local | `http://ollama:11434` |
+| Qdrant local | `http://qdrant:6333` |
+| DeepSeek local | `https://api.deepseek.com` |
+
+The workflow reads files from `/data/storage/knowledge-base`. That path is the `storage/knowledge-base` folder on the host.
+
+### Restore n8n after deleting its volume
+
+If you delete the `n8n_data` volume, import the credentials and workflow again. Import the credentials first, then the workflow. The workflow references the credential IDs in `credentials.local.json`.
+
+```bash
+docker cp credentials.local.json infocenterai-n8n-1:/tmp/credentials.local.json
+docker exec infocenterai-n8n-1 n8n import:credentials --input=/tmp/credentials.local.json
+
+docker cp workflow.local.json infocenterai-n8n-1:/tmp/workflow.local.json
+docker exec infocenterai-n8n-1 n8n import:workflow --input=/tmp/workflow.local.json
+docker exec infocenterai-n8n-1 n8n list:workflow
+```
+
+Take the new workflow ID from the last command and publish it.
+
+```bash
+docker exec infocenterai-n8n-1 n8n publish:workflow --id=<workflow-id>
+```
+
+Edit the **DeepSeek local** credential after the import. The file contains the placeholder `REPLACE_WITH_DEEPSEEK_KEY`.
+
+The workflow uses:
+
+- Local File Trigger for new files.
+- Read/Write Files from Disk.
+- Default Data Loader and Recursive Character Text Splitter.
+- Ollama Embeddings with `bge-m3`.
+- Qdrant Vector Store, collection `infocenter_bge`.
+- AI Agent with the `company_documents_tool`.
+- DeepSeek Chat Model.
+- Webhook at `/webhook/message`.
+- Respond to Webhook with the first incoming item.
+
+## 6. Start the frontend
+
+```bash
+cd client
+npm ci
 npm run dev
 ```
 
-Frontend runs on Vite default URL (usually `http://localhost:5173`).
+Open `http://localhost:5173`.
 
----
+## 7. Create an admin user
 
-## 7) n8n workflow setup
+Register a normal user in the UI, then promote it.
 
-1. Import `workflow.json` into your n8n instance.
-2. Configure credentials used by workflow nodes:
-   - Google Drive OAuth2
-   - Pinecone
-   - Gemini / OpenRouter / DeepSeek (as used in your instance)
-3. Verify folder IDs and webhook URLs in the imported workflow.
+```bash
+docker compose --env-file .env.local -f docker-compose.local.yml \
+  exec postgres psql -U postgres -d infocenterai \
+  -c "UPDATE _user SET role = 'ADMIN' WHERE email = 'you@example.com';"
+```
 
-### First run note
+Log out and log back in. The role is read at login.
 
-For this project setup (Docker-oriented), Google credentials are injected via environment variables:
-- `GOOGLE_CREDENTIALS_BASE64`
-- `GOOGLE_REFRESH_TOKEN`
+## 8. Verify the full flow
 
-So the backend does **not** require an interactive Google login on first run.
+1. Copy a text file or PDF into `storage/knowledge-base`.
+2. Open **Executions** in n8n and confirm the ingestion run succeeds.
+3. Check the `infocenter_bge` collection for new points.
+4. Ask a student question in the app.
+5. Log in as admin and upload a PDF from the dashboard. It is written to `storage/knowledge-base` and ingested.
+6. Create a request as a student.
+7. Complete the request as admin. The PDF is written to `storage/requests`.
+8. Download the completed file as the student.
 
-Only n8n credentials may require OAuth login if they are not already configured in your n8n instance.
-If you need to connect n8n manually, use the Google account that has access to the knowledge-base folder id you set in `client/.env` (`VITE_DRIVE_KNOWLEDGE_BASE_FOLDER_ID`) and in `workflow.json`.
+## Test the n8n webhook directly
 
----
+```bash
+curl -sS -X POST http://localhost:5678/webhook/message \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"What do the university documents say about tuition?"}'
+```
 
-## 8) Recommended startup order
+The response is a JSON object with an `output` key.
 
-1. Start PostgreSQL
-2. Start backend (`server`)
-3. Start frontend (`client`)
-4. Start/enable n8n workflow
-5. Test by uploading/updating a file in the configured Google Drive folder
+## Test DeepSeek directly
 
----
+Set the key in your shell.
 
-## 9) Quick verification checklist
+```bash
+read -rsp 'DeepSeek API key: ' DEEPSEEK_API_KEY; echo; export DEEPSEEK_API_KEY
 
-- Backend starts with no missing env var errors
-- Login/register works from frontend
-- Admin pages can list Drive files
-- n8n workflow receives Drive create/update events
-- Chat requests receive AI responses
+curl -sS https://api.deepseek.com/chat/completions \
+  -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"Hello"}],"thinking":{"type":"disabled"},"stream":false}' | head -c 500
+```
 
----
+A normal completion means the key and account balance are fine.
 
-## 10) Security notes
+## Local storage API
 
-- Never commit real `credentials.json`, refresh tokens, or API secrets.
-- Rotate secrets if they were exposed.
-- Restrict OAuth credentials to trusted redirect URIs and accounts.
+The backend keeps the old `/api/drive` paths for compatibility. It stores files locally.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/drive/upload` | Store a file in `knowledge-base` or `requests` |
+| `GET /api/drive/list?folderId=knowledge-base` | List files |
+| `GET /api/drive/download/{fileId}` | Download a file |
+
+File IDs are URL-safe encodings of the relative path. The frontend uses them unchanged.
+
+The allowed folders are `knowledge-base` and `requests`. The backend rejects any other folder and any path outside the storage root.
+
+Uploads are limited to 25 MB. To change the limit, update `spring.servlet.multipart.max-file-size` and `max-request-size` in `server/src/main/resources/application.properties`, then rebuild the server.
+
+## Troubleshooting
+
+- **n8n webhook returns 404**: confirm **InfoCenterAI Local (wired)** is active and use `/webhook/message`, not `/webhook-test/message`.
+- **n8n credential error**: confirm the three credentials are attached to the nodes. The names are **Ollama local**, **Qdrant local**, and **DeepSeek local**.
+- **Ollama model missing**: run `ollama pull bge-m3`.
+- **Ollama reports "input length exceeds the context length"**: `bge-m3` supports 8192 tokens. The splitter uses 2000-character chunks with 200 overlap. Lower the chunk size if you switch to a model with a smaller context.
+- **Qdrant dimension error**: `infocenter_bge` must be 1024 dimensions. Recreate it if you change the embedding model.
+- **No Qdrant points after adding a file**: check the n8n execution. The Local File Trigger ignores files that existed before the workflow was activated.
+- **DeepSeek 401 or 402**: replace the placeholder key and check the account balance.
+
+## Useful commands
+
+```bash
+docker compose --env-file .env.local -f docker-compose.local.yml logs -f server
+docker compose --env-file .env.local -f docker-compose.local.yml logs -f n8n
+docker compose --env-file .env.local -f docker-compose.local.yml restart server
+docker compose --env-file .env.local -f docker-compose.local.yml down
+```
+
+The `down` command keeps named volumes. Add `-v` only when you want to delete n8n, Qdrant, Ollama, and Postgres data.

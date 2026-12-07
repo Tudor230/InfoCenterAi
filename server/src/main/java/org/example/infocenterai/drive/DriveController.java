@@ -1,11 +1,11 @@
 package org.example.infocenterai.drive;
 
-import com.google.api.services.drive.model.File;
 import jakarta.servlet.http.HttpServletResponse;
+import org.example.infocenterai.drive.dto.DriveFileResponse;
 import org.example.infocenterai.request.Request;
 import org.example.infocenterai.request.RequestRepository;
-import org.example.infocenterai.drive.dto.DriveFileResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.example.infocenterai.storage.StorageService;
+import org.example.infocenterai.storage.StoredFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,18 +17,20 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.security.GeneralSecurityException;
+import java.nio.file.Files;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/drive")
 public class DriveController {
 
-    @Autowired
-    private GoogleDriveService googleDriveService;
+    private final StorageService storageService;
+    private final RequestRepository requestRepository;
 
-    @Autowired
-    private RequestRepository requestRepository;
+    public DriveController(StorageService storageService, RequestRepository requestRepository) {
+        this.storageService = storageService;
+        this.requestRepository = requestRepository;
+    }
 
     @PostMapping("/upload")
     public ResponseEntity<String> uploadFile(
@@ -37,7 +39,7 @@ public class DriveController {
             @RequestParam(value = "requestId", required = false) Long requestId
     ) {
         try {
-            String fileId = googleDriveService.uploadFile(file, folderId);
+            String fileId = storageService.store(file, folderId);
 
             if (requestId != null) {
                 Request request = requestRepository.findById(requestId)
@@ -54,23 +56,21 @@ public class DriveController {
     }
 
     @GetMapping("/download/{fileId}")
-    public void downloadFile(@PathVariable String fileId, HttpServletResponse response) throws IOException, GeneralSecurityException {
-        // 1. Get file metadata to set the correct filename and content type
-        File fileMetadata = googleDriveService.getFileMetadata(fileId);
-
-        // 2. Set response headers
-        response.setContentType(fileMetadata.getMimeType());
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileMetadata.getName() + "\"");
-
-        // 3. Stream the file content directly to the response output stream
-        googleDriveService.downloadFile(fileId, response.getOutputStream());
+    public void downloadFile(@PathVariable String fileId, HttpServletResponse response) throws IOException {
+        try {
+            StoredFile file = storageService.load(fileId);
+            response.setContentType(file.contentType());
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + file.fileName() + "\"");
+            Files.copy(file.path(), response.getOutputStream());
+        } catch (IllegalArgumentException e) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+        }
     }
 
     @GetMapping("/list")
     public ResponseEntity<List<DriveFileResponse>> listFiles(@RequestParam("folderId") String folderId) {
         try {
-            List<DriveFileResponse> files = googleDriveService.listFiles(folderId);
-            return ResponseEntity.ok(files);
+            return ResponseEntity.ok(storageService.list(folderId));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();

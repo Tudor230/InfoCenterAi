@@ -3,11 +3,7 @@
 FROM maven:eclipse-temurin AS build
 WORKDIR /app
 
-# 1. Pre-fetch dependencies
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
-
-# 2. Build the JAR
 COPY src ./src
 RUN mvn clean package -DskipTests
 

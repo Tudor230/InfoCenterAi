@@ -1,0 +1,405 @@
+{
+  "name": "InfoCenterAI Local (wired)",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerOn": "folder",
+        "path": "/data/storage/knowledge-base",
+        "events": [
+          "add"
+        ],
+        "options": {
+          "awaitWriteFinish": true,
+          "ignoreInitial": true,
+          "depth": 0
+        }
+      },
+      "id": "a6e7bbba-9c31-40d1-a862-c8ff812c816c",
+      "name": "Local File Trigger",
+      "type": "n8n-nodes-base.localFileTrigger",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.path }}",
+        "options": {}
+      },
+      "id": "199c4b4e-0d61-46b8-9927-75daecf0ad99",
+      "name": "Read/Write Files from Disk",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        96,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "binaryMode": "specificField",
+        "options": {}
+      },
+      "id": "3d53bcea-642f-4401-9a83-a8906f2c9b1c",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "position": [
+        464,
+        576
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 200,
+        "options": {},
+        "chunkSize": 2000
+      },
+      "id": "546e46c4-8426-4c18-b12b-ee6e2062906e",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "position": [
+        448,
+        784
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "model": "bge-m3"
+      },
+      "id": "20637144-3fd2-4775-9f51-6e5df0ff5a6c",
+      "name": "Ollama Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        272,
+        640
+      ],
+      "credentials": {
+        "ollamaApi": {
+          "id": "OllamaLocal00001",
+          "name": "Ollama local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "infocenter_bge"
+        },
+        "options": {}
+      },
+      "id": "7503b6e0-33b5-4564-9863-c882eca17183",
+      "name": "Qdrant Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1,
+      "position": [
+        304,
+        352
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "QdrantLocal00001",
+          "name": "Qdrant local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "message",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        1264
+      ],
+      "id": "d5c48a7c-f795-43a4-9afb-c9949ae9f92f",
+      "name": "Webhook",
+      "webhookId": "b3042c1b-9fcb-454b-8b6b-dd985f640eaa"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput || $json.body.message }}",
+        "options": {
+          "systemMessage": "You are a helpful University assistant designed to answer student questions based on university public documents.\n\nUse the tool called \"company_documents_tool\" to retrieve information from the university's documents. Answer only from the retrieved text.\n\nIf the retrieved text lists scholarship categories, present that list as the answer. Do not add notes about information that might exist in the rest of the regulation, and do not mention scholarship categories that the user did not ask about.\n\nIf the user asks about a category that is not in the retrieved text, say that it is not mentioned in the available documents. Do not invent categories.\n\nIf the answer cannot be found in the provided documents, respond with \"I cannot find the answer in the available resources.\"\n\nAlways respond in the user's language.\nUse at most 2 tool calls."
+        }
+      },
+      "id": "62261b60-1c32-49ff-86e9-32b860f668aa",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        48,
+        1200
+      ],
+      "typeVersion": 1.7
+    },
+    {
+      "parameters": {
+        "model": "deepseek-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1.1,
+      "position": [
+        -16,
+        1488
+      ],
+      "id": "1d52e8a0-057a-4e35-b116-de3356500059",
+      "name": "DeepSeek Chat Model",
+      "credentials": {
+        "deepSeekApi": {
+          "id": "DeepSeekLocal001",
+          "name": "DeepSeek local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "company_documents_tool",
+        "description": "Retrieve information from any university documents",
+        "topK": 15
+      },
+      "id": "988a1e7a-22e1-4c8c-995a-1f36bc267060",
+      "name": "Vector Store Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "position": [
+        448,
+        1424
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "mode": "retrieve",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "infocenter_bge"
+        },
+        "options": {}
+      },
+      "id": "341820bc-a8af-4527-9ba1-eb8d173e8091",
+      "name": "Qdrant Vector Store (Retrieval)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1,
+      "position": [
+        352,
+        1600
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "QdrantLocal00001",
+          "name": "Qdrant local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "bge-m3"
+      },
+      "id": "a1a1d71f-fd59-4fc4-b56c-eaab60ebde75",
+      "name": "Ollama Embeddings (Retrieval)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        336,
+        1760
+      ],
+      "credentials": {
+        "ollamaApi": {
+          "id": "OllamaLocal00001",
+          "name": "Ollama local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "deepseek-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        1648
+      ],
+      "id": "d6a097e7-c5a1-4910-b090-dacd3f6f185f",
+      "name": "DeepSeek Chat Model1",
+      "credentials": {
+        "deepSeekApi": {
+          "id": "DeepSeekLocal001",
+          "name": "DeepSeek local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {},
+        "respondWith": "firstIncomingItem"
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        400,
+        1200
+      ],
+      "id": "223b5737-5083-4375-bbe8-38282cfd47e4",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "connections": {
+    "Local File Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store (Retrieval)": {
+      "ai_vectorStore": [
+        [
+          {
+            "node": "Vector Store Tool",
+            "type": "ai_vectorStore",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Embeddings (Retrieval)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store (Retrieval)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Vector Store Tool",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

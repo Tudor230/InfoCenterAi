@@ -1,6 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link, useParams, useLocation } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+const markdownComponents = {
+    table: ({ node: _node, ...props }) => (
+        <div className="my-4 overflow-x-auto">
+            <table className="w-full border-collapse text-sm" {...props} />
+        </div>
+    ),
+    thead: ({ node: _node, ...props }) => (
+        <thead className="bg-slate-100" {...props} />
+    ),
+    th: ({ node: _node, align, ...props }) => (
+        <th
+            className="border border-slate-300 px-3 py-2 font-semibold"
+            style={{ textAlign: align || 'left' }}
+            {...props}
+        />
+    ),
+    td: ({ node: _node, align, ...props }) => (
+        <td
+            className="border border-slate-300 px-3 py-2"
+            style={{ textAlign: align || 'left' }}
+            {...props}
+        />
+    ),
+};
 
 const Chat = () => {
     const { conversationId } = useParams();
@@ -436,7 +462,9 @@ const Chat = () => {
                                                 className={`leading-relaxed text-slate-800 inline-block mx-auto sm:mx-0 sm:max-w-none ${msg.role === 'assistant' ? 'prose prose-sm max-w-none' : 'whitespace-pre-wrap'} ${isUser ? 'bg-slate-50' : ''} rounded-xl px-4 py-2 sm:bg-transparent sm:px-0 sm:py-0`}
                                             >
                                                 {msg.role === 'assistant' ? (
-                                                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                                                        {msg.content}
+                                                    </ReactMarkdown>
                                                 ) : (
                                                     msg.content
                                                 )}
